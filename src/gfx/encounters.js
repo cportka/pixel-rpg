@@ -1,5 +1,5 @@
-// Encounter art: the burning dumpster, the psychedelic cat, the genie lamp,
-// the half-burnt pipe, and the zombie.
+// Encounter art: the burning dumpster, the campfire, the psychedelic cat, the
+// genie lamp, the half-burnt pipe, and the zombie.
 //
 // v0.16 redrew every one of these ~1.5x larger for the finer screen and
 // re-lit them from the top-right against the new palette — dirt and rust
@@ -8,6 +8,7 @@
 
 import { PALETTE } from './palette.js';
 import { BLOCK_W } from './trees.js';
+import { mulberry32 } from '../core/rng.js';
 
 // The dumpster (24 wide x 15 tall), anchored at its base center.
 // 'l' lit lid, 'L' lid shadow, 'S' body, 'h' the moonlit right flank,
@@ -81,6 +82,120 @@ export function firePixels(time) {
     }
     if (Math.sin(time * 9 + tongue * 2.4) > 0.55) {
       pixels.push({ x, y: top - h - 3, c: PALETTE.goldRose }); // a spark floats off
+    }
+  }
+  return pixels;
+}
+
+// A campfire (28 wide x 13 tall), anchored at its base center: a ring of
+// stones somebody set down with care, two logs crossed over an ember bed.
+// 's' a stone's moonlit top, 'S' its face, 'k' the gap between, 'w' an edge
+// the fire warms, 'l' lit log, 'L' log, 'd' the sawn end, 'e' ember, 'E'
+// ember going out, 'g' a live coal.
+export const CAMPFIRE_SPRITE = [
+  '..........sss..sss..........',
+  '......sss.SSS..SSS.sss......',
+  '...sssSSSk.ww..ww.kSSSsss...',
+  '...SSSkww..........wwkSSS...',
+  '.ssskw...lLl....lLl...wksss.',
+  '.SSSk.....lLLllLLl.....kSSS.',
+  '.SSk...eEEgLLLLLLgEEe...kSS.',
+  '.kk..dLLLLeEggggEeLLLLd..kk.',
+  '.www.ddLLLLLLEELLLLLLdd.www.',
+  'ssssk.wwww..wwww..wwww.kssss',
+  'SSSSkssssskssssskssssskSSSSS',
+  '.SSSkSSSSSkSSSSSkSSSSSkSSSS.',
+  '..kkkkSSSkkkSSSkkkSSSkkkkk..',
+];
+
+export const CAMPFIRE_COLORS = {
+  s: PALETTE.smoke,
+  S: PALETTE.smokeDeep,
+  k: PALETTE.umbra,
+  w: PALETTE.amber,
+  l: PALETTE.loam,
+  L: PALETTE.clay,
+  d: PALETTE.dirt,
+  e: PALETTE.brass,
+  E: PALETTE.amber,
+  g: PALETTE.gold,
+};
+
+/**
+ * Deterministic campfire at a moment in time, as offsets from its base center
+ * (negative y is up). Unlike the dumpster's row of tongues this is one flame
+ * with a hot heart — pale rose-gold inside, cooling to amber at the edges —
+ * and two smaller tongues that come and go beside it. Sparks climb off it and
+ * lean the way `lean` points (-1 west to 1 east): the story's ember trail, for
+ * anybody who thinks to watch. A `low` fire has given its warmth already and
+ * is mostly glow.
+ */
+export function campfirePixels(time, { low = false, lean = 0, sparks = true } = {}) {
+  const pixels = [];
+  const base = -6; // the flame stands on the ember bed, inside the ring
+  const tall = low ? 6 : 20;
+  const half = low ? 3 : 7;
+  for (let x = -half; x <= half; x++) {
+    // How far each of the three tongues reaches over this column, 0..1.
+    const heart = (1 - Math.abs(x) / (half * 0.8 + 1)) * (0.82 + 0.18 * Math.sin(time * 7.3));
+    const left = (0.62 - Math.abs(x + half * 0.66) / 5) * (0.6 + 0.4 * Math.sin(time * 5.1 + 1));
+    const right = (0.62 - Math.abs(x - half * 0.66) / 5) * (0.6 + 0.4 * Math.sin(time * 6.3 + 4));
+    const reach = Math.max(heart, low ? 0 : left, low ? 0 : right);
+    const h = Math.max(1, Math.round(tall * reach * (0.9 + 0.1 * Math.sin(time * 13 + x * 2.3))));
+    const middle = 1 - Math.abs(x) / (half + 1);
+    for (let i = 0; i < h; i++) {
+      const up = i / tall;
+      const sway = Math.round(Math.sin(time * 2.7 + i * 0.32) * up * 2.4);
+      const heat = middle * 1.1 - up * 0.8;
+      const c =
+        heat > 0.66 ? PALETTE.goldRose
+          : heat > 0.36 ? PALETTE.gold
+            : heat > 0.1 ? PALETTE.brass
+              : PALETTE.amber;
+      pixels.push({ x: x + sway, y: base - i, c });
+    }
+  }
+  if (!sparks) return pixels;
+  const n = low ? 2 : 7;
+  for (let s = 0; s < n; s++) {
+    const age = (time * 0.45 + s * 0.377) % 1; // 0 leaving the flame, 1 gone out
+    if (age > 0.94) continue;
+    pixels.push({
+      x: Math.round(Math.sin(age * 8 + s * 2.1) * (1 + 3 * age) + lean * age * 20),
+      y: Math.round(base - tall * 0.7 - age * (low ? 16 : 38)),
+      c: age < 0.3 ? PALETTE.goldRose : age < 0.6 ? PALETTE.gold : age < 0.8 ? PALETTE.brass : PALETTE.amber,
+    });
+  }
+  return pixels;
+}
+
+// The scatter the firelight is dithered with: fixed per pixel, so the light
+// lies still on the ground while its edge breathes.
+const GLOW_X = 44;
+const GLOW_Y = 22;
+const GLOW_GRAIN = (() => {
+  const rng = mulberry32(0x46495245);
+  return Array.from({ length: (GLOW_X * 2 + 1) * (GLOW_Y * 2 + 1) }, () => rng());
+})();
+
+/**
+ * The light a campfire lays on the ground: a dithered ellipse, warm at the
+ * stones and thinning out into the dark. Pixel art fades by spacing, not by
+ * alpha. It breathes a pixel or two with the flame.
+ */
+export function fireGlowPixels(time, { low = false } = {}) {
+  const pixels = [];
+  const breath = Math.sin(time * 5) + Math.sin(time * 7.7) > 0 ? 1 : 0;
+  const rx = (low ? 25 : GLOW_X - 2) + breath * 2;
+  const ry = (low ? 12 : GLOW_Y - 1) + breath;
+  for (let y = -ry; y <= ry; y++) {
+    for (let x = -rx; x <= rx; x++) {
+      const d = Math.hypot(x / rx, y / ry);
+      if (d >= 1) continue;
+      const grain = GLOW_GRAIN[(y + GLOW_Y) * (GLOW_X * 2 + 1) + x + GLOW_X];
+      if (grain > 0.62 * (1 - d) + 0.03) continue;
+      const c = d < 0.4 ? (grain < 0.12 ? PALETTE.brass : PALETTE.amber) : d < 0.7 ? PALETTE.clay : PALETTE.dirt;
+      pixels.push({ x, y: y - 3, c });
     }
   }
   return pixels;

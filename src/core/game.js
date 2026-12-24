@@ -22,7 +22,7 @@ import {
 import {
   INTERIORS, interiorCollides, interiorOnDoor, interiorOnStairs,
 } from './interiors.js';
-import { mulberry32, hashCoords } from './rng.js';
+import { resumableRng, hashCoords } from './rng.js';
 import { PERSON, DOG, makeCharacter, moveCharacter, updateFollower, feetBox } from './entities.js';
 
 export const CAPTION_TTL = 3.2; // seconds a caption stays up
@@ -82,6 +82,7 @@ export const MEAT_WEIGHT = 2; // lbs — the meat still on it
 export const DRUNK_TIME = 600; // seconds the pipe's inebriation lasts (10 min)
 export const DRUNK_WIS_BONUS = 2; // wisdom flows easier while the colors lean in
 export const COLLAPSE_HP = 5; // where the dog's rescue leaves you
+export const FIRE_HEAL = 3; // HP a campfire gives before it burns low
 export const START_STAT = 2; // everyone starts small; levels grow you
 export const XP_PER_LEVEL = 10; // flat: every level costs 10 XP
 export const LEVEL_POINTS = 2; // +1s to hand out per level, together or apart
@@ -197,7 +198,7 @@ export class Game {
    */
   constructor(seed = 1, { story = true } = {}) {
     this.world = new World(seed);
-    this.rng = mulberry32(seed ^ 0x9e3779b9); // gameplay stream, separate from worldgen
+    this.rng = resumableRng(seed ^ 0x9e3779b9); // gameplay stream, separate from worldgen
     this.person = makeCharacter(PERSON, 0, 0);
     this.active = 'person';
     this.time = 0;
@@ -287,6 +288,13 @@ export class Game {
     this.meatNibbled = false; // the +2 serving splits into two +1 nibbles
     this.boneNamed = false; // the bone's name stays between you two
     this.boatNamed = false; // so does hers
+    this.fireTale = -1; // the last story told beside a fire
+
+    // Being kept (v0.22). The game never touches storage itself: it leaves an
+    // ask here, and the page (src/save/session.js) answers it.
+    this.asks = null; // null | 'keep' | 'resume' | 'anew'
+    this.keeping = null; // is this night being kept? null until the page knows
+    this.keptTold = false; // the night mentions once that it will remember
 
     // Magic and battle (v0.21: leveled slots, restored by resting).
     this.spells = []; // spell ids learned, in the order the leaf taught them
@@ -925,7 +933,10 @@ export class Game {
 
   /** True while a world-pausing screen (inventory, detail, map, level) is up. */
   menuPaused() {
-    return !!this.choice && ['sheet', 'detail', 'map', 'levelup', 'spell'].includes(this.choice.kind);
+    return (
+      !!this.choice &&
+      ['sheet', 'detail', 'map', 'levelup', 'spell', 'return', 'forget'].includes(this.choice.kind)
+    );
   }
 
   /** Earn experience; every XP_PER_LEVEL of it is a level and 2 stat points. */
@@ -1326,6 +1337,7 @@ export class Game {
       for (const f of near('shrinesInRect')) push('shrine', `sh:${f.x},${f.y}`, f.x, f.y, 16);
       for (const f of near('zombiesInRect')) push('angel', `z:${f.x},${f.y}`, f.x, f.y, 16);
     } else {
+      for (const f of near('campfiresInRect')) push('campfire', `cf:${f.x},${f.y}`, f.x, f.y, 18);
       for (const f of near('pirtsInRect')) push('pirts', `pi:${f.x},${f.y}`, f.x, f.y, 16);
       for (const f of near('ghostsInRect')) {
         if (f.temper === 'hostile') continue; // the battle system owns those
@@ -1402,6 +1414,7 @@ export class Game {
       this.openPirtsMenu(key, x, y);
       return;
     }
+    if (kind === 'campfire') return this.openFireMenu(key, x, y);
     if (kind === 'god') return this.openGodMenu();
     if (kind === 'portrait') return this.openPortraitMenu(key);
     if (kind === 'tv') return this.openTvMenu(key);
@@ -1527,6 +1540,146 @@ export class Game {
     this.openChoice({ kind, key, x, y, title: spec.title, options: spec.options });
   }
 
+  /** A campfire's menu (v0.22). A fire that has warmed you burns low until fed. */
+  openFireMenu(key, x, y) {
+    this.emit('crackle');
+    this.openChoice({
+      kind: 'campfire',
+      key,
+      x,
+      y,
+      title: this.encounterDone.has(`${key}:low`) ? 'A SMALL FIRE, BURNING LOW' : 'A SMALL FIRE IN A SMALL CLEARING',
+      options: [
+        { id: 'sit', label: 'SIT A WHILE' },
+        { id: 'sparks', label: 'WATCH THE SPARKS' },
+        { id: 'feed', label: this.wood > 0 ? `FEED IT A PLANK (${this.wood} HELD)` : 'FEED IT SOMETHING' },
+        { id: 'tale', label: this.together ? 'TELL THE DOG A STORY' : 'TALK TO THE DARK' },
+        { id: 'leave', label: 'LET IT BURN' },
+      ],
+    });
+  }
+
+  /** Beside a fire: warmth once, company always, and the night keeps your place. */
+  resolveFire(c, id) {
+    const low = `${c.key}:low`;
+    if (id === 'sit') {
+      if (this.encounterDone.has(low)) {
+        this.announce(['THE FIRE IS MOSTLY GLOW NOW', 'YOU SIT ANYWAY. IT IS STILL COMPANY']);
+      } else if (this.hp >= MAX_HP && !this.spentSlots()) {
+        // Nothing to mend, so nothing is used up: the warmth waits for you.
+        this.announce([
+          this.together ? 'THE DOG SLEEPS. YOU WATCH THE SPARKS' : 'YOU SIT. YOU WATCH THE SPARKS',
+          'NOTHING HURTS TONIGHT',
+        ]);
+      } else {
+        this.encounterDone.add(low);
+        this.heal(FIRE_HEAL);
+        this.rest();
+        this.emit('heal');
+        this.hearts.push({ x: c.x, y: c.y - 27, t: HEART_TTL });
+        const lines = this.together
+          ? [`THE DOG SLEEPS. YOU WATCH THE SPARKS (+${FIRE_HEAL} HP)`, 'YOUR HANDS REMEMBER BEING WARM']
+          : [`YOU SIT. YOU WATCH THE SPARKS (+${FIRE_HEAL} HP)`, 'THE OTHER SIDE OF THE FIRE STAYS EMPTY'];
+        if (this.spells.length) lines.push('THE FIRE IS A REST. EVERY SLOT RETURNS');
+        this.announce(lines);
+      }
+      this.asks = 'keep';
+    } else if (id === 'sparks') {
+      this.announce([`THE SPARKS LEAN ${this.homeCompass()}`, 'THEY KNOW THE WAY HOME. NOBODY ASKS THEM']);
+    } else if (id === 'feed') {
+      if (this.wood < 1) {
+        this.announce(['YOU HAVE NOTHING TO FEED IT', 'IT PRETENDS IT WAS NOT HUNGRY']);
+        return;
+      }
+      this.wood -= 1;
+      this.emit('crackle');
+      this.announce(
+        this.encounterDone.delete(low)
+          ? ['IT TAKES THE PLANK POLITELY', 'THE FLAMES STAND BACK UP']
+          : ['IT TAKES THE PLANK AND ROARS A SMALL ROAR', 'GREEDY, BUT GRATEFUL'],
+      );
+    } else if (id === 'tale') {
+      if (!this.together) {
+        this.announce(['YOU TELL THE DARK YOUR NAME', 'IT KEEPS IT, THE WAY IT KEEPS EVERYTHING']);
+        return;
+      }
+      const TALES = [
+        ['YOU TELL THE DOG ABOUT A HOUSE WITH ONE LIT WINDOW', 'HE HAS HEARD IT. HE WANTS THE ENDING AGAIN'],
+        ['YOU TELL THE DOG ABOUT THE NIGHT YOU MET', 'HE REMEMBERS IT SHORTER, AND WITH MORE SMELLS'],
+        ['YOU TELL THE DOG NOTHING, FOR A WHILE', 'THIS ONE IS HIS FAVORITE'],
+      ];
+      this.fireTale = (this.fireTale + 1) % TALES.length;
+      this.announce(TALES[this.fireTale]);
+    }
+    // leave: it was burning before you got here.
+  }
+
+  // --- Coming back (v0.22) -------------------------------------------------
+
+  /**
+   * What a returning player sees first: the night they left, held still, and
+   * the choice to pick it back up. The game only asks; the page decides what
+   * the answer does (src/save/session.js).
+   */
+  openReturn(title, body) {
+    this.openChoice({
+      kind: 'return',
+      key: 'return',
+      x: this.person.x,
+      y: this.person.y,
+      title,
+      body,
+      options: [
+        { id: 'resume', label: 'CONTINUE THE WALK' },
+        { id: 'anew', label: 'BEGIN A NEW NIGHT' },
+      ],
+    });
+  }
+
+  /** Asked twice before a night is let go, and the safe answer comes first. */
+  openForget(title, body) {
+    this.openChoice({
+      kind: 'forget',
+      key: 'forget',
+      x: this.person.x,
+      y: this.person.y,
+      title: 'THE OLD NIGHT WILL FADE FOR GOOD',
+      body,
+      back: title,
+      options: [
+        { id: 'keep', label: 'KEEP IT' },
+        { id: 'forget', label: 'LET IT FADE' },
+      ],
+    });
+  }
+
+  /** A kept night, resumed: you open your eyes where you closed them. */
+  wake() {
+    this.triggerGlitch(0.5);
+    if (this.location !== 'world') this.announce(['YOU OPEN YOUR EYES. SAME ROOM, SAME NIGHT']);
+    else if (this.plane === 'heaven') this.announce(['YOU OPEN YOUR EYES. THE LIGHT NEVER LEFT']);
+    else this.announce(['YOU OPEN YOUR EYES. THE WOODS ARE STILL HERE', ...(this.together ? ['SO IS THE DOG'] : [])]);
+    // Coming back alone, you have forgotten which way the whimpering was.
+    if (!this.together) this.hintTimer = Math.max(this.hintTimer, HINT_PERIOD - 4);
+  }
+
+  /** The page's answer to an ask to be kept: say what really happened. */
+  noteKept(ok) {
+    if (ok) this.emit('keep');
+    this.say(ok ? 'THE NIGHT KEEPS YOUR PLACE' : 'THE NIGHT CANNOT KEEP YOUR PLACE HERE');
+  }
+
+  /**
+   * Take over from another game mid-keypress: whatever is still held down was
+   * already spent there, so the Space that picked a menu row does not also
+   * throw a ball.
+   */
+  inheritKeys(from) {
+    for (const k of ['_prevUp', '_prevDown', '_prevLeft', '_prevRight', '_prevSwap', '_prevAction', '_prevSheet', '_prevMap']) {
+      this[k] = from[k];
+    }
+  }
+
   /** The mansion portrait's menu (clicked; it only needs to be seen once). */
   openPortraitMenu(key) {
     if (!this.captionSticky) {
@@ -1637,7 +1790,7 @@ export class Game {
     // Only world encounters claim the (single) re-arm cooldown slot; closing
     // a pause screen — or the mansion's portrait — must not wipe the
     // cooldown of an encounter you fled outside.
-    if (!['sheet', 'detail', 'map', 'levelup', 'portrait', 'spell', 'battle'].includes(c.kind)) {
+    if (!['sheet', 'detail', 'map', 'levelup', 'portrait', 'spell', 'battle', 'return', 'forget'].includes(c.kind)) {
       // Anchored where YOU stand, not where the feature is: a padded feature
       // can trigger from beyond the re-arm ring, and a feature-anchored
       // cooldown would clear itself while you stood perfectly still.
@@ -1731,6 +1884,14 @@ export class Game {
       }
     } else if (c.kind === 'map') {
       // close: the world resumes.
+    } else if (c.kind === 'return') {
+      if (id === 'anew') this.openForget(c.title, c.body);
+      else this.asks = 'resume';
+    } else if (c.kind === 'forget') {
+      if (id === 'forget') this.asks = 'anew';
+      else this.openReturn(c.back, c.body);
+    } else if (c.kind === 'campfire') {
+      this.resolveFire(c, id);
     } else if (c.kind === 'portrait') {
       this.encounterDone.add(c.key); // it only needs to be seen once
       if (id === 'look') this.announce(['IT IS NO ONE YOU KNOW', 'IT KNOWS YOU, THOUGH']);
@@ -2973,6 +3134,11 @@ export class Game {
     for (const lv of SLOT_LEVELS) this.slots[lv] = this.maxSlots(lv);
     this.breathed = false;
     if (this.spells.length) this.say('YOUR SLOTS RETURN, EVERY LEVEL OF THEM');
+  }
+
+  /** Is there anything on the shelves for a rest to give back? */
+  spentSlots() {
+    return this.spells.length > 0 && SLOT_LEVELS.some((lv) => this.slots[lv] < this.maxSlots(lv));
   }
 
   /** Cast straight off a scroll: free, once, and the scroll burns. */

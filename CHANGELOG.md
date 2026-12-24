@@ -4,6 +4,44 @@ All notable changes to this project are documented here. The format follows Keep
 (https://keepachangelog.com) and the project uses Semantic Versioning (https://semver.org).
 Every change bumps the version and adds an entry below.
 
+## [0.22.0] - 2026-12-23
+
+### Added
+- **The night remembers you.** The game keeps itself in the browser every
+  ten seconds of play, whenever the page is hidden or closed, and beside a
+  fire. Coming back, the world you left is held still behind a menu:
+  CONTINUE THE WALK picks it up exactly where it was — both planes, any
+  room, mid-fight, mid-menu, the ball still in the air, and the dice about
+  to roll what they were going to roll anyway. BEGIN A NEW NIGHT asks twice,
+  and the old night stays kept until you take a step in the new one.
+- **Campfires**, from Act 3 of the story: about one night region in ten
+  holds a small fire in a clearing nothing hungry comes near. SIT A WHILE is
+  +3 HP, a full rest, and a save; then the fire burns low until you FEED IT A
+  PLANK. WATCH THE SPARKS and they lean the way home lies, on screen too.
+  TELL THE DOG A STORY, or TALK TO THE DARK if you have not found him yet.
+  Fires get a pictogram on the map, firelight on the ground, and two sounds
+  (`crackle`, `keep`). Every region without one is byte-identical to 0.21.
+- **The pause screen says whether the night is being kept**, and if storage
+  is blocked or full the game says so once and plays on.
+- **Enter** answers menus and talks, like Space and E.
+
+### Changed
+- Demo links (`?seed=`, `?story=0`, `?enc=`, `?glitch=`) play a scratch
+  night: they open what they always did, and neither read nor write a save.
+
+### Fixed
+- The map screen marked you in the home woods when opened inside a cabin, a
+  shop, the office, a cathedral, or upstairs. It knows the doorstep now.
+- The map's legend ran off the edge of a phone in portrait. It wraps.
+
+### Safety
+- A save is checked before it is written and again before it is offered, on
+  a throwaway copy that has to survive a second of play and a drawn frame. One
+  that cannot be read is set aside, not deleted, and offered again if a later
+  version can read it.
+- Two tabs cannot overwrite each other, and a tab left open across a release
+  never writes over a night kept by the newer version.
+
 ## [0.21.0] - 2026-08-14
 
 ### Changed

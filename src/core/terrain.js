@@ -46,6 +46,13 @@ export const BRIDGE_H = 21; // walkable span height
 const MEANDER = 66; // max sideways drift (stays inside the column)
 const MEANDER_STEP = 384; // px of y between meander control points
 
+// Campfires (v0.22). A fire stands well inside its region, so whatever keeps
+// its distance from one never has to ask about the regions next door.
+export const FIRE_CLEARING = 60; // px of open ground around a fire
+export const FIRE_QUIET = 320; // px within which nothing hungry has its post
+const FIRE_INSET = 330; // px between a fire and the edge of its region
+const FIRE_FROM_DOORS = 200; // px between a fire and any cabin, mansion, or cave
+
 const SALT_BIOME = 0x7e77a917;
 const SALT_RIVER = 0x52117e12;
 const SALT_LAKE = 0x1a4e5a17;
@@ -54,6 +61,7 @@ const SALT_SIGN = 0x516e0d17; // signs to God (heaven)
 const SALT_MINO = 0x3417a0b5; // the minotaur's rare regions (heaven)
 const SALT_TOWN = 0x707a57e1; // ghost towns (night)
 const SALT_QT = 0x51554554; // 'QUET' — Queue Town, the wizard town (night)
+const SALT_FIRE = 0x46495245; // 'FIRE' — campfires (night)
 
 /** Which region a world point falls in. */
 export function regionAt(x, y) {
@@ -259,6 +267,35 @@ export function qtownAt(seed, rx, ry) {
   };
 }
 
+/**
+ * The campfire of this night region (about 1 in 10), or null: a small fire
+ * in a small clearing, off the beaten track and out of the towns. Takes the
+ * region's other landmarks so it can keep its distance from their doors;
+ * its own salted hash leaves every older layout byte-identical.
+ */
+function fireIn(seed, { rx, ry, cabin, mansion, cave, town, qtown }) {
+  if (biomeSetOf(seed) !== 'night' || isHomeRegion(rx, ry)) return null;
+  const h = hashCoords((seed ^ SALT_FIRE) >>> 0, rx, ry);
+  if (h % 7 !== 0) return null;
+  if (town || qtown) return null;
+  const room = REGION - FIRE_INSET * 2;
+  const x = rx * REGION + FIRE_INSET + ((h >>> 8) % room);
+  const y = ry * REGION + FIRE_INSET + ((h >>> 16) % room);
+  for (const door of [cabin, mansion, cave]) {
+    if (door && Math.hypot(door.x - x, door.y - y) < FIRE_FROM_DOORS) return null;
+  }
+  // Dry all the way around: somewhere to sit, not a swim.
+  for (const [dx, dy] of [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]]) {
+    if (isWater(seed, x + dx, y + dy)) return null;
+  }
+  return { x, y };
+}
+
+/** The campfire of a region, or null (see fireIn). */
+export function campfireAt(seed, rx, ry) {
+  return regionInfo(seed, rx, ry).campfire;
+}
+
 /** Does this region-column carry a river? */
 export function regionHasRiver(rx) {
   return ((rx % RIVER_EVERY) + RIVER_EVERY) % RIVER_EVERY === RIVER_COL;
@@ -371,6 +408,7 @@ export function regionInfo(seed, rx, ry) {
     minotaur: minotaurAt(seed, rx, ry),
     town: townAt(seed, rx, ry),
     qtown: qtownAt(seed, rx, ry),
+    campfire: null, // v0.22: dealt last, once it can see what else is here
   };
   const r = coordRng((seed ^ SALT_LODGE) >>> 0, rx, ry);
   if (!isHomeRegion(rx, ry) && (biome === 'oak' || biome === 'redwood' || biome === 'grass')) {
@@ -384,6 +422,7 @@ export function regionInfo(seed, rx, ry) {
     const y = ry * REGION + Math.floor(REGION * (0.25 + r() * 0.5));
     if (!isWater(seed, x, y)) info.cave = { x, y };
   }
+  info.campfire = fireIn(seed, info);
   return info;
 }
 
@@ -402,6 +441,7 @@ export function regionLandmarks(seed, rx, ry) {
     bridge: river,
     town: !!info.town,
     qtown: !!info.qtown,
+    fire: !!info.campfire,
     island: !!info.island,
     god: biomeSetOf(seed) === 'heaven' && rx === GOD_REGION.rx && ry === GOD_REGION.ry,
   };

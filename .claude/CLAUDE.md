@@ -134,8 +134,12 @@ repo's configured identity, treats signatures as informational) and refreshes a 
   <chrisportka@gmail.com>` (`git config user.name "Chris Portka"; git config user.email
   "chrisportka@gmail.com"`) — the concrete value the managed block's *Commit identity*
   section points at.
-- **Version source of truth:** `package.json` `version`; `CHANGELOG.md` and the README
-  `**Version:**` line must agree (enforced by `tests/run-tests.sh` + CI).
+- **Version source of truth:** `package.json` `version`; `CHANGELOG.md`, the README
+  `**Version:**` line, and `src/version.js` (which saves are stamped with) must agree
+  (enforced by `tests/run-tests.sh` + CI).
+- **Saves:** a new field on `Game` must be named in `src/save/record.js` as kept (`SOUL`) or
+  forgotten (`TRANSIENT`); `tests/save.test.mjs` fails until it is. Players have real saves
+  now, so never repurpose or rename a kept field without translating older records.
 - **Style reference:** graphics follow the owner's screen-recording reference (structure,
   sprites, ~15 fps cadence, marching dotted leash) re-themed **neo-noir smokey darks and
   purples** — violet-black void, smoke/plum dithered trees, moonlit figures — combined with

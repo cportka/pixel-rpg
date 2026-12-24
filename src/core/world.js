@@ -6,7 +6,9 @@
 // chunks can be generated lazily in any order. Chunks are cached in a Map.
 
 import { coordRng, pick } from './rng.js';
-import { biomeAt, isWater, regionInfo, REGION, setBiomeSet } from './terrain.js';
+import {
+  biomeAt, isWater, regionInfo, REGION, setBiomeSet, FIRE_CLEARING, FIRE_QUIET,
+} from './terrain.js';
 
 export const CHUNK = 240; // px per chunk side
 
@@ -208,6 +210,11 @@ export class World {
     return this.featuresInRect('qtownsigns', x, y, w, h, 26);
   }
 
+  /** Campfires near the rect (pad covers the ring of light on the ground). */
+  campfiresInRect(x, y, w, h) {
+    return this.featuresInRect('campfires', x, y, w, h, 48);
+  }
+
   /** Bail-bonds offices near the rect. */
   officesInRect(x, y, w, h) {
     return this.featuresInRect('offices', x, y, w, h, 48);
@@ -294,6 +301,10 @@ export class World {
           const cx = x + w / 2;
           if (!(cx > sh.x - 31 - 8 && cx < sh.x - 31 + 8)) return true;
         }
+      }
+      for (const f of chunk.campfires) {
+        // Solid at the stones: you walk around a fire, not through it.
+        if (x < f.x + 11 && x + w > f.x - 11 && y < f.y + 1 && y + h > f.y - 6) return true;
       }
       for (const sh of chunk.shrines) {
         if (x < sh.x + 8 && x + w > sh.x - 8 && y < sh.y + 1 && y + h > sh.y - 5) return true;
@@ -508,23 +519,34 @@ export function generateChunk(seed, cx, cy) {
   const queebees = qtown && inChunk(qtown.queebee) ? [{ x: qtown.queebee.x, y: qtown.queebee.y }] : [];
   const qtownsigns = qtown && inChunk(qtown.sign) ? [{ x: qtown.sign.x, y: qtown.sign.y }] : [];
 
+  // v0.22: the region's campfire. The clearing around it is kept open, and no
+  // zombie has its post close enough that, at the very end of its leash, it
+  // could start a fight with somebody sitting there — the one place in the
+  // night you can put your back to the woods.
+  const fire = info.campfire;
+  const campfires = inChunk(fire) ? [{ x: fire.x, y: fire.y }] : [];
+  const awayFromFire = (px) => (f) => !fire || Math.hypot(f.x - fire.x, f.y - fire.y) >= px;
+  const open = awayFromFire(FIRE_CLEARING);
+
   // Nothing grows or lurks in the water (filtered after generation so the
   // rng sequence — and thus dry-land layouts — never shift).
   const dry = (f) => !isWater(seed, f.x, f.y);
+  const settled = (f) => dry(f) && open(f);
   return {
     cx,
     cy,
     biome,
-    trees: trees.filter(dry),
+    trees: trees.filter(settled),
     sparkles,
-    inflatables: inflatables.filter(dry),
-    dumpsters: dumpsters.filter(dry),
-    cats: cats.filter(dry),
-    lamps: lamps.filter(dry),
-    pipes: pipes.filter(dry),
-    zombies: zombies.filter(dry),
-    rocks: rocks.filter(dry),
+    inflatables: inflatables.filter(settled),
+    dumpsters: dumpsters.filter(settled),
+    cats: cats.filter(settled),
+    lamps: lamps.filter(settled),
+    pipes: pipes.filter(settled),
+    zombies: zombies.filter(dry).filter(awayFromFire(FIRE_QUIET)),
+    rocks: rocks.filter(settled),
     tufts: tufts.filter(dry),
+    campfires,
     cabins,
     mansions,
     caves,
