@@ -1,6 +1,7 @@
 // Browser entry point: canvas setup, integer upscaling, input, and the loop.
 
 import { Session } from './save/session.js';
+import { mindLeaving } from './save/leaving.js';
 import { NightStore } from './save/store.js';
 import { Renderer, SCREEN_W, SCREEN_H, RENDER_FPS, uiButtons, choicePanel, hudRect } from './gfx/renderer.js';
 import { setScreenSize, viewFor } from './core/screen.js';
@@ -236,15 +237,8 @@ function inputState() {
   };
 }
 
-// Leaving is when a night most needs keeping, and phones never promise to come
-// back: hidden is the last moment a page can count on. Coming back, look
-// whether another tab has walked on in the meantime.
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') session.keep();
-  else session.look();
-});
-addEventListener('pagehide', () => session.keep());
-addEventListener('storage', () => session.look());
+// Leaving is when a night most needs keeping (src/save/leaving.js).
+mindLeaving(session, window, document);
 
 // Fixed-step simulation at 60Hz; presentation quantized to RENDER_FPS so the
 // picture updates with the reference footage's chunky cadence.

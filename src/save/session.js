@@ -3,15 +3,18 @@
 // main.js owns the canvas, the keys, and the clock; this owns the Game they
 // act on. It opens the page (a kept night is offered back, a first visit goes
 // straight into the dark), answers what the game asks for, and keeps the
-// night every few seconds, when the page is hidden, and beside a fire. No
-// DOM: storage, clock, and seeds are handed in, so all of it runs under
-// `node --test`.
+// night every few seconds, when you pause or leave (leaving.js), and beside a
+// fire. No DOM: storage, clock, and seeds are handed in, so all of it runs
+// under `node --test`.
 
 import { Game } from '../core/game.js';
 import { recordNight, wakeNight, describeNight } from './record.js';
 import { ASIDE_KEY } from './store.js';
 
-export const AUTOSAVE_EVERY = 10; // seconds of unpaused play between quiet saves
+// Seconds of unpaused play between quiet saves. Short, because it is also the
+// most that is lost when a tab closes without a word (see leaving.js); a save
+// takes a millisecond or three.
+export const AUTOSAVE_EVERY = 3;
 
 /** A night nobody has taken a step in is not worth keeping. */
 const begun = (g) => g.together || g.plane !== 'night' || g.person.x !== 0 || g.person.y !== 0;
@@ -136,7 +139,12 @@ export class Session {
     else if (ask === 'anew') this.begin();
     else if (ask === 'keep') this.keep({ aloud: true });
 
-    if (this.game.menuPaused()) return;
+    if (this.game.menuPaused()) {
+      // People pause, and then they go: have it written down, once, by the
+      // time the pause screen says that it is.
+      if (this.sinceKept > 0) this.keep();
+      return;
+    }
     this.sinceKept += dt;
     if (this.sinceKept >= AUTOSAVE_EVERY) this.keep();
   }
@@ -156,9 +164,10 @@ export class Session {
     }
     if (!begun(game)) return false;
 
-    // The flag goes into the record with everything else, so the line is not
-    // said again next visit; it is only said if the record was really kept.
-    const mention = game.together && !game.keptTold;
+    // Said once, in a quiet moment, not over the story or behind a menu. The
+    // flag goes into the record with everything else, so the line is not said
+    // again next visit; it is only said if the record was really kept.
+    const mention = game.together && !game.keptTold && !game.caption && !game.menuPaused();
     if (mention) game.keptTold = true;
     let result = this.store.write(recordNight(game, this.now()));
     if (result === 'elsewhere') {

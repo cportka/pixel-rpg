@@ -316,8 +316,9 @@ Heaven has none. Heaven is warm enough.
 
 ## Being remembered
 
-The night keeps itself: every ten seconds of play, whenever the page is
-hidden or closed, and when you sit by a fire. One night is kept at a time.
+The night keeps itself: every three seconds of play, when you pause, whenever
+the page is hidden or closed, and when you sit by a fire. One night is kept at
+a time.
 
 Coming back, the game holds the world still and asks. **CONTINUE THE WALK**
 puts you exactly where you were — mid-fight, mid-menu, in heaven, indoors —
