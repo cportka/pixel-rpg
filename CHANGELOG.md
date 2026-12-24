@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows Keep
 (https://keepachangelog.com) and the project uses Semantic Versioning (https://semver.org).
 Every change bumps the version and adds an entry below.
 
+## [0.22.1] - 2026-12-23
+
+### Fixed
+- **Closing a tab in Safari keeps the last few seconds too.** Safari ran none
+  of the code that saves on the way out, so the night woke up to ten seconds
+  in the past. (`src/save/leaving.js`)
+- **An iPhone closes a tab without telling it at all**, so the quiet save now
+  comes every three seconds instead of ten, and pausing saves at once: by the
+  time the pause screen says the night is keeping your place, it is.
+- THE NIGHT WILL REMEMBER THIS waits for a quiet moment, rather than joining
+  the queue behind the story, where a full queue could swallow it.
+
 ## [0.22.0] - 2026-12-23
 
 ### Added

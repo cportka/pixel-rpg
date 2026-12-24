@@ -9,6 +9,7 @@ import { recordNight } from '../src/save/record.js';
 import { VERSION } from '../src/version.js';
 import { NightStore, SAVE_KEY, OWNER_KEY, ASIDE_KEY } from '../src/save/store.js';
 import { Session, AUTOSAVE_EVERY } from '../src/save/session.js';
+import { mindLeaving } from '../src/save/leaving.js';
 import { FakeStorage } from './helpers/storage.mjs';
 
 const STEP = 1 / 60;
@@ -78,13 +79,18 @@ test('one step is enough: the night keeps itself every few seconds of play', () 
   assert.ok(kept(storage).soul.time > first.soul.time, 'and again');
 });
 
-test('a paused world is not rewritten while you read the sheet', () => {
+test('pausing writes the night down, once: people pause, and then they go', () => {
   const storage = new FakeStorage();
   const s = visit(storage);
-  play(s, 2, { right: true });
-  s.game.openSheet();
-  play(s, AUTOSAVE_EVERY * 3);
+  play(s, 1, { right: true });
   assert.equal(storage.getItem(SAVE_KEY), null);
+  s.game.openSheet();
+  play(s, STEP);
+  assert.equal(kept(storage).soul.time, s.game.time);
+  assert.equal(s.game.keeping, true, 'and the sheet can say so');
+  const { writes } = storage;
+  play(s, AUTOSAVE_EVERY * 3);
+  assert.equal(storage.writes, writes, 'a paused world is not rewritten while you read');
 });
 
 test('coming back: the night kept your place, and continuing puts you in it', () => {
@@ -168,9 +174,91 @@ test('the click that picks a menu row is still heard in the night it opens', () 
   assert.equal(s.game.events[0], 'menu-confirm');
 });
 
+// --- Going without saying goodbye --------------------------------------------
+
+/** The two things in a browser that say a page is going, as bare event targets. */
+const somePage = () => ({
+  win: new EventTarget(),
+  doc: Object.assign(new EventTarget(), { visibilityState: 'visible' }),
+});
+
+test('whichever way a browser says the page is going, that one sign is enough', () => {
+  const signs = {
+    beforeunload: ({ win }) => win.dispatchEvent(new Event('beforeunload')),
+    pagehide: ({ win }) => win.dispatchEvent(new Event('pagehide')),
+    hidden: ({ doc }) => {
+      doc.visibilityState = 'hidden';
+      doc.dispatchEvent(new Event('visibilitychange'));
+    },
+  };
+  for (const [name, sign] of Object.entries(signs)) {
+    const storage = new FakeStorage();
+    const s = visit(storage);
+    const page = somePage();
+    mindLeaving(s, page.win, page.doc);
+    play(s, 1, { right: true });
+    assert.equal(storage.getItem(SAVE_KEY), null, 'too soon for a quiet save');
+    sign(page);
+    assert.equal(kept(storage)?.soul.time, s.game.time, name);
+  }
+});
+
+test('coming back, or hearing from another tab, checks whether the night went on there', () => {
+  const signs = {
+    visible: ({ doc }) => doc.dispatchEvent(new Event('visibilitychange')),
+    storage: ({ win }) => win.dispatchEvent(new Event('storage')),
+  };
+  for (const [name, sign] of Object.entries(signs)) {
+    const storage = storageWithAWalk();
+    const a = visit(storage);
+    const page = somePage();
+    mindLeaving(a, page.win, page.doc);
+    choose(a, 'resume');
+    const b = visit(storage);
+    choose(b, 'resume');
+    play(b, 1, { right: true });
+    b.keep();
+    assert.equal(a.game.choice, null);
+    sign(page);
+    assert.equal(a.game.choice?.title, 'THE NIGHT WENT ON WITHOUT YOU', name);
+  }
+});
+
+test('a tab closed without a word loses three seconds at the very most', () => {
+  // An iPhone closing a tab from the switcher tells the page nothing at all
+  // (webkit.org/b/199854), so whatever was written last is what there is.
+  const storage = new FakeStorage();
+  const s = visit(storage);
+  play(s, 5, { right: true });
+  let worst = 0;
+  for (let i = 0; i < 20 / STEP; i++) {
+    play(s, STEP, { right: true });
+    worst = Math.max(worst, s.game.time - kept(storage).soul.time);
+  }
+  assert.ok(worst <= 3 + STEP, `lost ${worst.toFixed(2)} s`);
+});
+
 // --- Telling the player ------------------------------------------------------
 
-test('the first thing worth remembering is announced once, not every ten seconds', () => {
+test('it waits for a quiet moment to say it will remember, rather than talk over the story', () => {
+  const s = visit(new FakeStorage());
+  const line = 'THE NIGHT WILL REMEMBER THIS';
+  play(s, 1, { right: true });
+  s.game.meetDog();
+  const story = allCaptions(s.game);
+  s.keep();
+  assert.deepEqual(allCaptions(s.game), story, 'the meeting plays as written');
+  s.game.caption = null;
+  s.game.captionQueue = [];
+  s.game.openSheet();
+  s.keep();
+  assert.deepEqual(allCaptions(s.game), [], 'nor is it said behind the pause screen');
+  s.game.choice = null;
+  s.keep();
+  assert.deepEqual(allCaptions(s.game), [line]);
+});
+
+test('the first thing worth remembering is announced once, not at every save', () => {
   const storage = new FakeStorage();
   const s = visit(storage);
   const line = 'THE NIGHT WILL REMEMBER THIS';

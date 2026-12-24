@@ -7,7 +7,7 @@ things dancing where the woods grow deep. Somewhere out there
 waits a friendly lost dog, a marching purple leash, a pink ball for fetch, and,
 eventually, home. The story lives in `docs/STORY.md`.
 
-**Version:** 0.22.0
+**Version:** 0.22.1
 
 ## Play
 
@@ -182,7 +182,9 @@ it. The pause screen (**I**) says whether the night is being kept.
 
 - **On an iPhone or iPad**, Safari deletes a site's storage after seven days
   of use without a visit to it. Games added to the Home Screen are exempt, so
-  add this one if you mean to come back to it.
+  add this one if you mean to come back to it. An iPhone also closes a tab
+  without telling it, which can cost the last three seconds; pause first and
+  it costs nothing.
 - **Two tabs** cannot overwrite each other: the one you sat down at last keeps
   the night, and the other stops and offers to catch up.
 - **Demo links** (`?seed=`, `?story=0`, `?enc=`, `?glitch=`) neither read nor
@@ -218,6 +220,7 @@ sized to the window (624x540 is the reference view; see `viewFor` in
   - `store.js` — the one record in `localStorage`, and all the ways that fails.
   - `session.js` — which night you are in, when it is written down, and the
     menu that welcomes you back.
+  - `leaving.js` — every way a browser says the page is going, or is back.
 - `src/gfx/` — rendering:
   - `palette.js` — the neo-noir smokey-darks-and-purples palette, and its
     heaven counterpart: every night color has a rose/gold/pastel twin under
