@@ -68,11 +68,12 @@ from the origin. Ideas, in intended order:
    violet. They mean nothing. They explain nothing. The captions say so:
    "THE INFLATABLES DANCE. NO ONE KNOWS WHY". The pair can stay as long as
    they like.
-2. **The Ember Trail** — occasional warmer-tinted sparkles drift in home's
-   direction; following them is navigation without a map.
-2. **Campfires** — rare clearings with a small fire: a save point / rest beat.
-   Captions there slow down and get personal ("THE DOG SLEEPS. YOU WATCH THE
-   SPARKS.").
+2. **The Ember Trail** *(begun in v0.22.0)* — occasional warmer-tinted
+   sparkles drift in home's direction; following them is navigation without a
+   map. For now they only rise from campfires, and lean.
+2. **Campfires** *(implemented in v0.22.0)* — rare clearings with a small
+   fire: a save point / rest beat. Captions there slow down and get personal
+   ("THE DOG SLEEPS. YOU WATCH THE SPARKS.").
 3. **The Weather of the Void** — fog banks and sparkle-storms that change
    visibility; purely atmospheric, never punishing.
 4. **Home** — a cabin with a lit window. Walking in together ends Act 3:
@@ -196,6 +197,35 @@ so many castings between rests — the head's shelves, filled by
 intelligence, wisdom, charm — and sleep, warm stoves, ragas, prayer, and
 God refill them. The wizards knew this all along. That is what the queue
 was for.
+
+## Campfires, and being remembered (v0.22)
+
+Here and there the trees stand back from a small fire in a ring of stones.
+Nobody is ever sitting at it. Nothing hungry comes near. You sit, and the
+dog is asleep before you are comfortable, and the sparks go up and lean, all
+of them, the same way.
+
+> THE DOG SLEEPS. YOU WATCH THE SPARKS
+>
+> YOUR HANDS REMEMBER BEING WARM
+
+Before you find the dog it is a different fire.
+
+> YOU SIT. YOU WATCH THE SPARKS
+>
+> THE OTHER SIDE OF THE FIRE STAYS EMPTY
+
+The night, it turns out, was paying attention the whole time. It keeps your
+place. Look away for an hour or a year and it will hold everything exactly
+still — the trees, the fight, the ball in the air — until you come back and
+say which it is to be: this walk, or another one from the beginning of the
+universe.
+
+> THE NIGHT KEPT YOUR PLACE
+>
+> YOU OPEN YOUR EYES. THE WOODS ARE STILL HERE
+>
+> SO IS THE DOG
 
 ## Epilogue (future)
 

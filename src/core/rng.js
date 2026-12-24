@@ -4,16 +4,36 @@
 // into its own RNG stream, so any chunk can be regenerated identically in any
 // order — the property the world tests pin down.
 
+const STRIDE = 0x6d2b79f5; // how far mulberry32's state steps per draw
+
 /** mulberry32 — tiny fast PRNG. Returns a function yielding floats in [0, 1). */
 export function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {
     a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
+    a = (a + STRIDE) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/**
+ * mulberry32 that knows where it is: `resumableRng(rng.state())` carries on
+ * from the very next draw. The gameplay dice use it so a kept night wakes to
+ * the rolls it was about to make anyway — closing the tab is not a reroll.
+ * (Worldgen builds streams by the thousand and never resumes one, so it stays
+ * on the bare version.)
+ */
+export function resumableRng(seed) {
+  const draw = mulberry32(seed);
+  let at = seed >>> 0;
+  const rng = () => {
+    at = (at + STRIDE) >>> 0;
+    return draw();
+  };
+  rng.state = () => at;
+  return rng;
 }
 
 /** Mix a seed with two integer coordinates into a well-scrambled 32-bit seed. */

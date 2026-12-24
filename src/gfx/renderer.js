@@ -18,6 +18,7 @@ import { inflatablePixels } from './inflatables.js';
 import { glitchFrame, starPixels, starSize, targetMarkerPixels } from './effects.js';
 import {
   DUMPSTER_SPRITE, DUMPSTER_COLORS, CAT_SPRITE, firePixels, catRowColor,
+  CAMPFIRE_SPRITE, CAMPFIRE_COLORS, campfirePixels, fireGlowPixels,
   LAMP_SPRITE, LAMP_COLORS, PIPE_SPRITE, PIPE_COLORS, lampGlintPixels, pipeSmokePixels,
   ZOMBIE_SPRITE, ZOMBIE_COLORS, zombieSway,
   ANGEL_SPRITE, ANGEL_COLORS, angelBob,
@@ -121,6 +122,10 @@ export function sheetLines(game) {
     );
   }
   if (game.drunk > 0) lines.push(`DRUNK ${mmss(game.drunk)} (WIS +2)`);
+  // v0.22: where people look when they are about to stop playing. Silent
+  // until the page has found out whether this night can be kept.
+  if (game.keeping === true) lines.push('THE NIGHT IS KEEPING YOUR PLACE');
+  else if (game.keeping === false) lines.push('THIS NIGHT IS NOT BEING KEPT');
   return lines;
 }
 
@@ -182,19 +187,29 @@ export function choicePanel(game) {
     ...opts.map((o) => measureText(`- ${o.label} -`)),
     ...body.map((b) => measureText(b)),
   );
-  const w = Math.min(SCREEN_W - 8, contentW + 12);
-  const h = rowH * (opts.length + 1) + bodyH + 10;
+  // The menus between nights (v0.22) hold the two most different answers in
+  // the game, and on a phone a game pixel is a CSS pixel: their rows are bands
+  // a finger can hit, set apart from the lines above them.
+  const roomy = game.choice.kind === 'return' || game.choice.kind === 'forget';
+  const bandH = roomy ? 28 : rowH;
+  const gap = roomy ? 4 : 0;
+  const w = Math.min(SCREEN_W - 8, contentW + 12 + (roomy ? 16 : 0));
+  const h = rowH + bodyH + gap + bandH * opts.length + 10;
   const x = Math.round((SCREEN_W - w) / 2);
   const y = SCREEN_H - h - 22;
-  const rows = opts.map((o, i) => ({
-    index: i,
-    id: o.id,
-    label: o.label,
-    x: x + 4,
-    y: y + 6 + bodyH + rowH * (i + 1),
-    w: w - 8,
-    h: rowH,
-  }));
+  const rows = opts.map((o, i) => {
+    const top = y + 6 + rowH + bodyH + gap + bandH * i;
+    return {
+      index: i,
+      id: o.id,
+      label: o.label,
+      x: x + 4,
+      y: top,
+      textY: top + (roomy ? Math.floor((bandH - GLYPH_H) / 2) : 0), // the label's own line
+      w: w - 8,
+      h: bandH,
+    };
+  });
   return { x, y, w, h, title: game.choice.title, body, rows };
 }
 
@@ -291,7 +306,48 @@ export function memoryGlyphs(entry, size) {
     out.push({ x: mid + 1, y: mid, w: 3, h: 1, c: PALETTE.gold });
     out.push({ x: mid + 2, y: mid, w: 1, h: 1, c: PALETTE.goldRose });
   }
+  if (entry.fire) {
+    // A campfire (v0.22): a small flame over its logs, down in the corner of
+    // the cell so it can share a region with a cabin, a mansion, or a cave.
+    out.push({ x: mid + 4, y: mid + 4, w: 1, h: 1, c: PALETTE.goldRose });
+    out.push({ x: mid + 3, y: mid + 5, w: 3, h: 1, c: PALETTE.gold });
+    out.push({ x: mid + 2, y: mid + 6, w: 5, h: 1, c: PALETTE.brass });
+    out.push({ x: mid + 2, y: mid + 7, w: 5, h: 1, c: PALETTE.clay });
+  }
   return out;
+}
+
+// The map's legend: each pictogram once, with its name. `nudge` centers a
+// glyph that does not sit in the middle of its cell.
+const LEGEND_CELL = 15;
+const LEGEND_ROW_H = 16;
+const LEGEND = [
+  { key: { water: true, biome: 'oak' }, label: 'RIVER' },
+  { key: { bridge: true, biome: 'oak' }, label: 'BRIDGE' },
+  { key: { cabin: true, biome: 'oak' }, label: 'CABIN' },
+  { key: { mansion: true, biome: 'oak' }, label: 'MANSION' },
+  { key: { cave: true, biome: 'mountain' }, label: 'CAVE' },
+  { key: { fire: true, biome: 'oak' }, label: 'FIRE', nudge: [-4, -6] },
+  { key: { qtown: true, biome: 'redwood' }, label: 'QTOWN' },
+];
+
+/**
+ * The legend laid out in as many rows as a page of this width needs (pure —
+ * a phone in portrait takes two). x and w are relative to the page's left.
+ */
+export function legendRows(width) {
+  const rows = [[]];
+  let x = 5;
+  for (const item of LEGEND) {
+    const w = LEGEND_CELL + 2 + measureText(item.label);
+    if (rows.at(-1).length && x + w > width - 4) {
+      rows.push([]);
+      x = 5;
+    }
+    rows.at(-1).push({ ...item, x, w });
+    x += w + 13;
+  }
+  return rows;
 }
 
 export function uiButtons(game) {
@@ -779,6 +835,15 @@ export class Renderer {
         }
       }
     }
+    // Firelight on the ground, under everything that stands in it.
+    for (const f of game.world.campfiresInRect(viewX, viewY, SCREEN_W, SCREEN_H)) {
+      const fx = Math.round(f.x - viewX);
+      const fy = Math.round(f.y - viewY);
+      for (const p of fireGlowPixels(game.time, { low: game.encounterDone.has(`cf:${f.x},${f.y}:low`) })) {
+        ctx.fillStyle = p.c;
+        ctx.fillRect(fx + p.x, fy + p.y, 1, 1);
+      }
+    }
     ctx.fillStyle = PALETTE.leaf;
     for (const t of game.world.tuftsInRect(viewX, viewY, SCREEN_W, SCREEN_H)) {
       const tx = Math.round(t.x - viewX);
@@ -900,6 +965,25 @@ export class Renderer {
         }
       });
     };
+    for (const f of game.world.campfiresInRect(viewX, viewY, SCREEN_W, SCREEN_H)) {
+      drawables.push({
+        y: f.y,
+        draw: () => {
+          const fx = Math.round(f.x - viewX);
+          const fy = Math.round(f.y - viewY);
+          drawSpriteWithColors(
+            CAMPFIRE_SPRITE, CAMPFIRE_COLORS,
+            fx - Math.floor(CAMPFIRE_SPRITE[0].length / 2), fy - CAMPFIRE_SPRITE.length,
+          );
+          const low = game.encounterDone.has(`cf:${f.x},${f.y}:low`);
+          // The sparks lean the way home lies. Nobody says so out loud.
+          for (const p of campfirePixels(game.time, { low, lean: Math.cos(game.homeAngle) })) {
+            ctx.fillStyle = p.c;
+            ctx.fillRect(fx + p.x, fy + p.y, 1, 1);
+          }
+        },
+      });
+    }
     for (const l of game.world.lampsInRect(viewX, viewY, SCREEN_W, SCREEN_H)) {
       if (game.encounterDone.has(`l:${l.x},${l.y}`)) continue; // wished away
       drawables.push({
@@ -2005,7 +2089,7 @@ export class Renderer {
       for (const row of panel.rows) {
         const selected = row.index === game.choiceIndex;
         const label = selected ? `- ${row.label} -` : row.label;
-        this.drawText(label, SCREEN_W / 2, row.y, selected ? PALETTE.moonlight : PALETTE.smoke);
+        this.drawText(label, SCREEN_W / 2, row.textY ?? row.y, selected ? PALETTE.moonlight : PALETTE.smoke);
       }
     }
 
@@ -2233,14 +2317,16 @@ export class Renderer {
    * empty room, and a long one zooms back out as the world outgrows the page.
    */
   drawMemoryMap(game, panel) {
+    const legend = legendRows(panel.w);
     const top = panel.y + 22;
-    const bottom = panel.rows.length ? panel.rows[0].y - 26 : panel.y + panel.h - 26;
+    const bottom =
+      (panel.rows.length ? panel.rows[0].y : panel.y + panel.h) - 26 - (legend.length - 1) * LEGEND_ROW_H;
     const availW = panel.w - 8;
     const availH = bottom - top;
     // Indoors the person's coordinates are interior-space; the map centers
-    // on the mansion's spot in the world instead.
+    // on the doorstep in the world instead.
     const anchor =
-      game.location === 'mansion' && game.mansionReturn
+      game.location !== 'world' && game.mansionReturn
         ? { x: game.mansionReturn.px, y: game.mansionReturn.py }
         : game.person;
     const { rx: prx, ry: pry } = regionAt(anchor.x, anchor.y);
@@ -2283,25 +2369,18 @@ export class Renderer {
 
     // A legend, so the pictograms mean something the first time you look.
     // Drawn at a fixed size whatever the map is zoomed to.
-    const LC = 15;
-    const legend = [
-      { key: { water: true, biome: 'oak' }, label: 'RIVER' },
-      { key: { bridge: true, biome: 'oak' }, label: 'BRIDGE' },
-      { key: { cabin: true, biome: 'oak' }, label: 'CABIN' },
-      { key: { mansion: true, biome: 'oak' }, label: 'MANSION' },
-      { key: { cave: true, biome: 'mountain' }, label: 'CAVE' },
-      { key: { qtown: true, biome: 'redwood' }, label: 'QTOWN' },
-    ];
-    const ly = bottom + 10;
-    let lx = panel.x + 12;
-    for (const item of legend) {
-      for (const g of memoryGlyphs(item.key, LC)) {
-        this.ctx.fillStyle = g.c;
-        this.ctx.fillRect(lx + g.x - Math.floor(LC / 2), ly + g.y - Math.floor(LC / 2), g.w, g.h);
+    const half = Math.floor(LEGEND_CELL / 2);
+    legend.forEach((row, i) => {
+      const ly = bottom + 10 + i * LEGEND_ROW_H;
+      for (const { key, label, nudge: [nx, ny] = [0, 0], x } of row) {
+        const lx = panel.x + x + half;
+        for (const g of memoryGlyphs(key, LEGEND_CELL)) {
+          this.ctx.fillStyle = g.c;
+          this.ctx.fillRect(lx + g.x - half + nx, ly + g.y - half + ny, g.w, g.h);
+        }
+        this.drawText(label, lx + 10 + measureText(label) / 2, ly - 4, PALETTE.smoke);
       }
-      this.drawText(item.label, lx + 10 + measureText(item.label) / 2, ly - 4, PALETTE.smoke);
-      lx += 30 + measureText(item.label);
-    }
+    });
   }
 
   updateCamera(game, dt = 1 / 60) {

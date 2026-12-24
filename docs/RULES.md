@@ -108,8 +108,8 @@ One bowl per pipe, so each one you find is one chance at one spell.
 
 Spells come in **levels** (v0.21), and casting one spends a **slot** of
 that level. Slots do not trickle back — only a **rest** returns them: a
-bed, the cabin's warm stove, the cathedral's ragas, prayer at the altar,
-a singer's melody, or sitting with God. Your mind sets the shelves:
+bed, the cabin's warm stove, a campfire, the cathedral's ragas, prayer at
+the altar, a singer's melody, or sitting with God. Your mind sets the shelves:
 
 | Slot level | How many | Fed by |
 | --- | --- | --- |
@@ -277,6 +277,7 @@ without it is **0.45×**. She floats. Somehow, she floats.
 - **GOOD DOG** — every completed game of fetch: +1 HP.
 - **The meaty bone** — gnaw the meat off the dumpster bone: +2 HP, once.
 - **MOONLIGHT** — level 2, +3 HP, one slot at a time.
+- **A campfire** — sit a while: +3 HP, once per fire until you feed it a plank.
 - **Heal draught** — 3 coins at Pirts': +3 HP in a bottle. Tastes like
   starlight and cough syrup.
 - **Light a candle** — 1 coin at the cathedral altar: +1 HP.
@@ -293,6 +294,37 @@ world glitches hard, and you come back at **5 HP**:
 
 (If you somehow manage it before finding the dog: `THE DARK IS PATIENT`.)
 
+## Campfires
+
+About one night region in ten holds a small fire in a small clearing — never
+in the home woods, never in a town, never on anybody's doorstep. The trees
+stand back 60px, and no zombie has its post within 320px, so even at the end
+of its leash nothing can pick a fight with you while you sit. It is the one
+place in the night you can put your back to the woods.
+
+- **SIT A WHILE** — **+3 HP**, a full **rest** (every slot returns), and the
+  night keeps your place there and then. The fire then **burns low**: you can
+  still sit by it and be remembered, but it has no warmth left to give. If
+  nothing hurts and no slot is spent, nothing is used up.
+- **FEED IT A PLANK** — one plank stands the flames back up.
+- **WATCH THE SPARKS** — they lean the way home lies. So do the ones on
+  screen, if you look.
+- **TELL THE DOG A STORY** — he likes all three. Alone, you can **TALK TO THE
+  DARK** instead.
+
+Heaven has none. Heaven is warm enough.
+
+## Being remembered
+
+The night keeps itself: every ten seconds of play, whenever the page is
+hidden or closed, and when you sit by a fire. One night is kept at a time.
+
+Coming back, the game holds the world still and asks. **CONTINUE THE WALK**
+puts you exactly where you were — mid-fight, mid-menu, in heaven, indoors —
+with the dice about to roll what they were going to roll anyway: closing the
+tab is not a reroll. **BEGIN A NEW NIGHT** asks a second time, and even then
+the old night stays kept until you take your first step in the new one.
+
 ## What you remember
 
 There is no minimap of the world — only of your memory of it. Regions you
@@ -307,6 +339,7 @@ Each landmark is drawn as its own little pictogram, so a glance is enough:
 | A gabled hut, one lit window | a cabin |
 | A taller, wider house — two lit windows, a chimney, an open door | the mansion |
 | A black mouth under a rock brow, with a glint | a cave |
+| A small gold flame, low in the corner | a campfire |
 
 The HUD shows the nearby **5×5** of regions; clicking it (or pressing
 **P**) pauses the game on the full remembered map, same glyphs, with a
@@ -425,7 +458,7 @@ preens — ASK ABOUT SPELLS). Two shops stand open:
 ## Clicking the world (v0.21)
 
 Nothing friendly interrupts you anymore. Every encounter — dumpsters,
-cats, lamps, pipes, signs, shrines, ghosts, merchants, wizards, interior
+cats, lamps, pipes, campfires, signs, shrines, ghosts, merchants, wizards, interior
 spots, the portrait, the television — waits to be **clicked** (or answered
 with the action key, which talks to whatever is in front of you). Hovering
 an interactable makes it **glow and pulse**; clicking out of reach walks

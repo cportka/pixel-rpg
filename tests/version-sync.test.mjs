@@ -3,11 +3,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { VERSION } from "../src/version.js";
 
 const version = JSON.parse(readFileSync(new URL("../package.json", import.meta.url))).version;
 
 test("version is valid SemVer", () => {
   assert.match(version, /^\d+\.\d+\.\d+([-+][0-9A-Za-z.]+)?$/);
+});
+
+test("src/version.js, which saves are stamped with, matches", () => {
+  assert.equal(VERSION, version);
 });
 
 test("CHANGELOG.md has a release section for the current version", () => {

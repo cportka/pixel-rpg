@@ -94,6 +94,10 @@ export const SOUNDS = {
   typewriter: { name: 'rpg_007', gain: 0.6 }, // the Devil file grows a line
   pray: { name: 'rpg_131', gain: 0.7 }, // the gold listens
   squeak: { name: 'rpg_143', gain: 0.6 }, // somewhere, ears rotate
+
+  // v0.22 — campfires, and being remembered.
+  crackle: { name: 'rpg_111', gain: 0.6 }, // a small fire, talking to itself
+  keep: { name: 'rpg_011', gain: 0.6 }, // a fifth, going up: the night has you
 };
 
 /** Every event name the game can emit. main.js plays these 1:1. */

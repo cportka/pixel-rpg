@@ -1,6 +1,7 @@
 // Browser entry point: canvas setup, integer upscaling, input, and the loop.
 
-import { Game } from './core/game.js';
+import { Session } from './save/session.js';
+import { NightStore } from './save/store.js';
 import { Renderer, SCREEN_W, SCREEN_H, RENDER_FPS, uiButtons, choicePanel, hudRect } from './gfx/renderer.js';
 import { setScreenSize, viewFor } from './core/screen.js';
 import { AudioPlayer } from './audio/engine.js';
@@ -40,11 +41,29 @@ matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener
 fit();
 
 const params = new URLSearchParams(location.search);
-const seed = params.has('seed') ? Number(params.get('seed')) >>> 0 : (Date.now() & 0xffffffff) >>> 0;
-
-// ?story=0 skips the opening and starts with the dog found and leashed.
-const game = new Game(seed, { story: params.get('story') !== '0' });
 const renderer = new Renderer(canvas);
+
+// Which night we are in, and keeping it (v0.22). session.game is REPLACED
+// when a night is resumed or begun, so everything below reads it fresh.
+//
+// The demo parameters play a scratch night: a link like ?seed=123 opens the
+// same forest every time, and never reads or writes the night you are keeping.
+//   ?seed=<n>  a fixed forest
+//   ?story=0   skips the opening: the dog is already found and leashed
+const DEMO = ['seed', 'story', 'enc', 'glitch'];
+const session = new Session({
+  store: new NightStore(() => window.localStorage),
+  makeSeed: () => (Date.now() & 0xffffffff) >>> 0,
+  seed: params.has('seed') ? Number(params.get('seed')) >>> 0 : null,
+  story: params.get('story') !== '0',
+  scratch: DEMO.some((name) => params.has(name)),
+  probe: (g) => renderer.render(g), // a night has to survive being drawn before it is offered
+  onSwap: (g) => {
+    renderer.camInit = false; // cut to the new night; don't pan across the world to it
+    window.game = g; // handy for poking at the world from devtools
+  },
+});
+session.open();
 
 // Touch UI shows on coarse pointers (phones/tablets), on first touch, or
 // forced with ?touch=1 for demos and screenshots.
@@ -53,19 +72,18 @@ renderer.showTouchUI =
   (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
 
 // ?glitch=<seconds> forces a transition glitch at load (demos/screenshots).
-if (params.has('glitch')) game.triggerGlitch(Number(params.get('glitch')) || 3);
+if (params.has('glitch')) session.game.triggerGlitch(Number(params.get('glitch')) || 3);
 
 // ?enc=dumpster|cat|lamp|pipe|zombie plants that encounter beside the spawn and
 // opens its menu right away (demos/testing).
 const enc = params.get('enc');
 if (enc === 'dumpster' || enc === 'cat' || enc === 'lamp' || enc === 'pipe' || enc === 'zombie') {
   const field = { dumpster: 'dumpsters', cat: 'cats', lamp: 'lamps', pipe: 'pipes', zombie: 'zombies' }[enc];
-  game.world.chunkAt(0, 0)[field].push({ x: 22, y: 4, phase: 0 });
+  session.game.world.chunkAt(0, 0)[field].push({ x: 22, y: 4, phase: 0 });
   // v0.21: encounters open by interaction — except the zombie, whose battle
   // engages by itself a few ticks in.
-  if (enc !== 'zombie') game.interactNearest();
+  if (enc !== 'zombie') session.game.interactNearest();
 }
-
 
 // 8-bit sound: the context wakes on the first input (browser autoplay
 // rules); M toggles mute, ?mute=1 starts muted.
@@ -82,7 +100,7 @@ const KEYMAP = {
   ArrowLeft: 'left', KeyA: 'left',
   ArrowRight: 'right', KeyD: 'right',
   Tab: 'swap', KeyC: 'swap',
-  Space: 'action', KeyE: 'action',
+  Space: 'action', KeyE: 'action', Enter: 'action', NumpadEnter: 'action',
   KeyI: 'sheet',
   KeyP: 'map',
 };
@@ -109,6 +127,7 @@ const DOUBLE_TAP_MS = 400;
 let lastSelfTap = 0;
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
+  const { game } = session;
   if (e.pointerType !== 'mouse') renderer.showTouchUI = true;
   const rect = canvas.getBoundingClientRect();
   const sx = ((e.clientX - rect.left) / rect.width) * SCREEN_W;
@@ -188,10 +207,11 @@ canvas.addEventListener('pointermove', (e) => {
 });
 canvas.addEventListener('pointerleave', () => {
   hoverAt = null;
-  game.hover = null;
+  session.game.hover = null;
 });
 function refreshHover() {
   if (!hoverAt) return;
+  const { game } = session;
   if (game.choice || renderer.lastLocation !== game.location) {
     game.hover = null;
     return;
@@ -216,6 +236,16 @@ function inputState() {
   };
 }
 
+// Leaving is when a night most needs keeping, and phones never promise to come
+// back: hidden is the last moment a page can count on. Coming back, look
+// whether another tab has walked on in the meantime.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') session.keep();
+  else session.look();
+});
+addEventListener('pagehide', () => session.keep());
+addEventListener('storage', () => session.look());
+
 // Fixed-step simulation at 60Hz; presentation quantized to RENDER_FPS so the
 // picture updates with the reference footage's chunky cadence.
 const STEP = 1 / 60;
@@ -230,12 +260,14 @@ function frame(now) {
   last = now;
   let stepped = false;
   while (acc >= STEP) {
-    game.update(STEP, inputState());
+    session.game.update(STEP, inputState());
     acc -= STEP;
     stepped = true;
   }
   // Latched taps are cleared only once a step has actually consumed them.
   if (stepped) pressed.clear();
+  session.tick(dt); // answers what the game asked for — it may be a new game from here
+  const { game } = session;
   // Play whatever the simulation heard this frame — louder while drunk.
   audio.intensity = game.drunk > 0 ? 1.7 : 1;
   for (const name of game.events) audio.play(name);
@@ -251,6 +283,3 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-
-// Handy for poking at the world from devtools.
-window.game = game;

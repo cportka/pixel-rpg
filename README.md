@@ -7,7 +7,7 @@ things dancing where the woods grow deep. Somewhere out there
 waits a friendly lost dog, a marching purple leash, a pink ball for fetch, and,
 eventually, home. The story lives in `docs/STORY.md`.
 
-**Version:** 0.21.0
+**Version:** 0.22.0
 
 ## Play
 
@@ -19,7 +19,8 @@ Locally, serve the repo root over HTTP (ES modules won't load from `file://`):
 npm start          # python3 -m http.server 8000
 ```
 
-then open <http://localhost:8000>. Append `?seed=123` for a reproducible forest.
+then open <http://localhost:8000>. Append `?seed=123` for a reproducible forest
+(a demo night: it is never saved, and never touches the one you are keeping).
 
 ### Controls
 
@@ -29,7 +30,7 @@ then open <http://localhost:8000>. Append `?seed=123` for a reproducible forest.
 | Hover (mouse) | Interactables glow and pulse under the pointer |
 | Arrows / WASD | Walk (keys override a tap target) |
 | Tab or C | Swap control between the person and the dog (once you've found them) |
-| Space or E | Talk to what's in front of you; otherwise throw the ball |
+| Space, E or Enter | Talk to what's in front of you; otherwise throw the ball |
 | Double-click your character (or I) | Pause: the action & inventory screen |
 | Click the HUD minimap (or P) | Pause: the map — everything you remember |
 | Space or E (in a fight) | Open your action menu for the turn |
@@ -123,6 +124,15 @@ a rest returns: a bed, a warm stove, the ragas, prayer, or God. The lamp
 and the pipe ride in your pocket; everything else at least answers a
 pick-up attempt.
 
+**The night remembers you now (0.22).** Close the tab whenever you like:
+the game keeps itself every few seconds and again the moment you look
+away. Come back and it offers you the walk exactly where you left it, down
+to the next roll of the dice — or a new night, asked twice before the old
+one fades. And Act 3's **campfires** are burning at last: rare clearings,
+marked on your map, where nothing hungry comes near. Sit a while and the
+fire gives back 3 HP and every spell slot, then burns low until you feed it
+a plank. Watch the sparks. They lean the way home lies.
+
 The person walks lanky now: a 14×32 anime silhouette, half leg, with a
 swept fall of hair that stays swept through the whole stride, a bounce
 built into the walk cycle's down beat, and an idle sway so standing still
@@ -164,6 +174,20 @@ with the stride, captions blip like retro dialog, dice rattle, the genie
 gets an arpeggio (audio starts on your first tap or keypress, per browser
 rules).
 
+## Saves
+
+One night is kept per browser, in `localStorage`. Nothing is uploaded, so it
+does not follow you to another device, and clearing the site's data clears
+it. The pause screen (**I**) says whether the night is being kept.
+
+- **On an iPhone or iPad**, Safari deletes a site's storage after seven days
+  of use without a visit to it. Games added to the Home Screen are exempt, so
+  add this one if you mean to come back to it.
+- **Two tabs** cannot overwrite each other: the one you sat down at last keeps
+  the night, and the other stops and offers to catch up.
+- **Demo links** (`?seed=`, `?story=0`, `?enc=`, `?glitch=`) neither read nor
+  write your night.
+
 ## Architecture
 
 No runtime dependencies, no build step — plain ES modules and a canvas
@@ -188,6 +212,12 @@ sized to the window (624x540 is the reference view; see `viewFor` in
   - `interiors.js` — the walkable-interior registry (v0.20): the mansion
     upstairs, the cathedral nave, the cabin, the bail-bonds office — tile
     maps, furnishings, and named spots that turn into menus.
+- `src/save/` — keeping a night (no DOM either; storage and clock are handed in):
+  - `record.js` — a `Game` as plain data and back. Every field a `Game` holds is
+    listed there as kept or forgotten, and a test fails until a new one is.
+  - `store.js` — the one record in `localStorage`, and all the ways that fails.
+  - `session.js` — which night you are in, when it is written down, and the
+    menu that welcomes you back.
 - `src/gfx/` — rendering:
   - `palette.js` — the neo-noir smokey-darks-and-purples palette, and its
     heaven counterpart: every night color has a rose/gold/pastel twin under
@@ -210,6 +240,8 @@ sized to the window (624x540 is the reference view; see `viewFor` in
   from `node_modules`. `tests/sfx-package.test.mjs` pins it to the installed
   package and compares rendered samples, so it cannot drift.
 - `src/main.js` — browser bootstrap: input, fixed-step loop, integer scaling.
+- `src/version.js` — the version saves are stamped with (kept in step with
+  `package.json` by a test), so an old tab never writes over a newer one's night.
 
 ## Development
 

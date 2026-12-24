@@ -7,7 +7,7 @@ import {
   memoryGlyphs,
 } from '../src/gfx/renderer.js';
 import { WALK_CYCLE_FPS } from '../src/gfx/sprites.js';
-import { wrapText } from '../src/gfx/font.js';
+import { measureText, wrapText } from '../src/gfx/font.js';
 import { Game } from '../src/core/game.js';
 import { World } from '../src/core/world.js';
 import {
@@ -209,6 +209,34 @@ test('choicePanel geometry: null when closed, on-screen rows when open', () => {
   const r = makeRenderer(canvas);
   r.render(g);
   assert.ok(canvas.ctx.ops.fillRect > 100);
+});
+
+test('the menus between nights give a finger room to choose, on any screen', () => {
+  try {
+    for (const [w, h] of [[624, 540], [390, 844], [416, 360]]) {
+      setScreenSize(w, h);
+      const g = new Game(1, { story: false });
+      const body = ['LEVEL 88, A GUEST OF HEAVEN', 'IN A CATHEDRAL OF MELTED GOLD', '99 HOURS IN, LEFT 400 DAYS AGO'];
+      g.openReturn('THE NIGHT WENT ON WITHOUT YOU', body);
+      for (const kind of ['return', 'forget']) {
+        assert.equal(g.choice.kind, kind);
+        const panel = choicePanel(g);
+        assert.ok(panel.x >= 0 && panel.y >= 0 && panel.x + panel.w <= w && panel.y + panel.h <= h, `${kind} fits ${w}x${h}`);
+        for (const line of [panel.title, ...panel.body, ...panel.rows.map((r) => `- ${r.label} -`)]) {
+          assert.ok(measureText(line) <= panel.w - 6, `${kind}: '${line}' fits its panel at ${w}px`);
+        }
+        const [a, b] = panel.rows;
+        assert.ok(a.h >= 24 && b.h >= 24, 'rows tall enough for a fingertip');
+        assert.ok(b.y >= a.y + a.h, 'and they do not share a pixel');
+        assert.ok(a.textY > a.y && a.textY + 8 < a.y + a.h, 'the label sits inside its band');
+        const lastBody = panel.y + 6 + 12 + (panel.body.length - 1) * 10 + 8;
+        assert.ok(a.textY - lastBody >= 8, 'and clear of the lines above it');
+        g.resolveChoice('anew');
+      }
+    }
+  } finally {
+    setScreenSize(624, 540);
+  }
 });
 
 test('drawLeash paints a run of marching dots between the pair', () => {
@@ -627,6 +655,24 @@ test('the map screen: tinted cells, the qtown glyph, and a pulsing you-marker', 
   assert.ok(colors.has(PALETTE.plumDeep), 'the redwood cell wears its tint');
   assert.ok(colors.has(PALETTE.orchid), 'the you-marker breathes (orchid phase)');
   assert.ok(colors.has(PALETTE.magenta), 'and crests (magenta phase / qtown finial)');
+});
+
+test('the map knows where you are under any roof, not just the mansion', () => {
+  for (const kind of ['mansion', 'cabin', 'cortie']) {
+    const g = new Game(1, { story: false });
+    g.time = 400;
+    // Two remembered regions; the door you went in by is in the eastern one.
+    for (const rx of [0, 3]) {
+      g.memory.set(`${rx},0`, { rx, ry: 0, biome: 'oak', seenAt: 400 });
+    }
+    g.enterInterior(kind, `t:${kind}`, { px: 3.5 * REGION, py: 0.5 * REGION, dx: 3.4 * REGION, dy: 0.5 * REGION });
+    g.openMap();
+    const r = makeRenderer(fakeCanvas());
+    let at = null;
+    r.drawYouRing = (x) => { at = x; };
+    r.render(g);
+    assert.ok(at > SCREEN_W / 2, `${kind}: the marker stands in the eastern region (x ${at})`);
+  }
 });
 
 test('ground noise is smooth: neighbours differ by a little, not a lot', () => {
